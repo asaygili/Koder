@@ -65,7 +65,7 @@ SUB = [  # alt dize çevirileri; uzunlar önce uygulanır
     ('Koku tanımı', 'Odour descriptor'), ('Koku şiddeti', 'Odour intensity'), ('Bildirilen şiddet (1–6)', 'Reported intensity (1–6)'), ('p < 0,001', 'p < 0.001'),
     ('Havalanma katsayısına göre epizot sıklığı', 'Episode frequency by ventilation coefficient'),
     ('Gece havalanma katsayısı desili (medyan, m² s⁻¹)', 'Night-time ventilation coefficient decile (median, m² s⁻¹)'),
-    ('Epizot günü olasılığı (%)', 'Probability of an episode day (%)'), ('Epizot günlerinin ayırt edilmesi (5 katlı ÇD)', 'Discrimination of episode days (5-fold CV)'),
+    ('Epizot günü olasılığı (%)', 'Probability of an episode day (%)'), ('Epizot günlerinin ayırt edilmesi (yıl dışarıda ÇD)', 'Discrimination of episode days (leave-one-year-out CV)'),
     ('Yanlış pozitif oranı', 'False positive rate'), ('Doğru pozitif oranı', 'True positive rate'),
     ('Takvim + meteoroloji', 'Calendar + meteorology'), ('Takvim + VC', 'Calendar + VC'), ('Takvim', 'Calendar'),
     ('Katılım: aylık şikayet ve aktif kullanıcı sayısı', 'Participation: monthly complaints and active users'),

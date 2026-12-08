@@ -194,9 +194,9 @@ axs[0].set_xticks(dec.index); axs[0].set_xticklabels([f'{v:.0f}' for v in dec.VC
 axs[0].set_xlabel('Gece havalanma katsayısı desili (medyan, m² s⁻¹)'); axs[0].set_ylabel('Epizot günü olasılığı (%)')
 axs[0].set_title('Havalanma katsayısına göre epizot sıklığı', fontsize=9)
 for k, c in zip(FORM, ['0.6', 'tab:orange', 'tab:red']):
-    fpr, tpr, _ = roc_curve(X.E15i, pin[k]); axs[1].plot(fpr, tpr, c=c, label=f'{k} (AUC {OUT["AUC_5kat"][k]:.2f})')
+    fpr, tpr, _ = roc_curve(X.E15i[msk], pred[k][msk]); axs[1].plot(fpr, tpr, c=c, label=f'{k} (AUC {OUT["AUC_yil_bloklu"][k]:.2f})')
 axs[1].plot([0, 1], [0, 1], 'k:', lw=.8); axs[1].set_xlabel('Yanlış pozitif oranı'); axs[1].set_ylabel('Doğru pozitif oranı')
-axs[1].set_title('Epizot günlerinin ayırt edilmesi (5 katlı ÇD)', fontsize=9); axs[1].legend(frameon=False, fontsize=7, loc='lower right')
+axs[1].set_title('Epizot günlerinin ayırt edilmesi (yıl dışarıda ÇD)', fontsize=9); axs[1].legend(frameon=False, fontsize=7, loc='lower right')
 fig.tight_layout(); fig.savefig(f'{H}/fig/14_havalanma_epizot.png'); plt.close()
 
 # ================= D. Katılım =================

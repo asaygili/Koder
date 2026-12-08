@@ -47,13 +47,18 @@ FM = {'takvim+saat': FB + ' + ' + ' + '.join(HAR), 'takvim+meteo': FB + ' + ' + 
 # ================= A. Model karşılaştırması =================
 A = {}
 # 1) dispersiyon serbest (ML) NB2; iç içe modeller için olabilirlik oranı testleri
-ml = {k: smf.negativebinomial(f, dd).fit(disp=0, method='bfgs', maxiter=2000) for k, f in FM.items()}
-A['ML_alpha'] = {k: round(float(r.params['alpha']), 3) for k, r in ml.items()}
-A['ML_AIC'] = {k: round(float(r.aic), 1) for k, r in ml.items()}
-for a_, b_, df in [('takvim+saat', 'tam', len(MET)), ('takvim+meteo', 'tam', len(HAR))]:
-    lr = 2 * (ml[b_].llf - ml[a_].llf); A[f'LRT_{a_}_vs_tam'] = {'LR': round(float(lr), 1), 'df': df, 'p': float(f'{stats.chi2.sf(lr, df):.2g}')}
+from scipy.optimize import minimize_scalar
+def ml_nb(f):   # alpha'yı profil olabilirlikle tahmin et (doğrudan ML NB yakınsamadığı için)
+    fit = lambda la: smf.glm(f, dd, family=sm.families.NegativeBinomial(alpha=np.exp(la))).fit()
+    o = minimize_scalar(lambda la: -fit(la).llf, bounds=(-3, 3), method='bounded', options={'xatol': 1e-3}); r = fit(o.x); r.alpha_ml = float(np.exp(o.x)); return r
+ml = {k: ml_nb(f) for k, f in FM.items()}
+A['ML_alpha'] = {k: round(r.alpha_ml, 3) for k, r in ml.items()}
+A['ML_AIC'] = {k: round(float(r.aic) + 2, 1) for k, r in ml.items()}   # +2: tahmin edilen alpha
+for a_, b_, df in [('takvim+saat', 'tam', len(MET)), ('takvim+meteo', 'tam', len(HAR)), ('takvim+saat', 'takvim+meteo', None)]:
+    lr = 2 * (ml[b_].llf - ml[a_].llf)
+    if df is None: A['ML_dAIC_meteo_eksi_saat'] = round(A['ML_AIC']['takvim+meteo'] - A['ML_AIC']['takvim+saat'], 1); continue; A[f'LRT_{a_}_vs_tam'] = {'LR': round(float(lr), 1), 'df': df, 'p': float(f'{stats.chi2.sf(lr, df):.2g}')}
 # 2) bağımlılığa dayanıklı birleşik Wald testleri (gün ve hafta kümelenmiş SE), sabit alpha'lı GLM
-al = float(ml['tam'].params['alpha']); hafta = (dd.index.normalize() - pd.to_timedelta(dd.index.dayofweek, 'D')).factorize()[0]
+al = ml['tam'].alpha_ml; hafta = (dd.index.normalize() - pd.to_timedelta(dd.index.dayofweek, 'D')).factorize()[0]
 for ad_, g in [('gun', dd.index.normalize().factorize()[0]), ('hafta', hafta)]:
     r = smf.glm(FM['tam'], dd, family=sm.families.NegativeBinomial(alpha=al)).fit(cov_type='cluster', cov_kwds={'groups': g})
     for blk, terms in [('meteo', MET), ('saat_harmonik', HAR)]:
@@ -78,28 +83,7 @@ for a_, b_ in [('takvim+saat', 'takvim+meteo'), ('takvim+saat', 'tam'), ('takvim
                                     'p_t': float(f'{stats.ttest_1samp(dif, 0).pvalue:.2g}')}
 OUT['A_model_karsilastirma'] = A; print('A', json.dumps(A, ensure_ascii=False))
 
-# ---------------- yörünge araçları (geri_yorunge.py ile aynı) ----------------
-G = json.load(open(f'{H}/era5_grid.json', encoding='utf-8'))
-glat, glon = np.array([41.0, 41.25, 41.5]), np.array([27.5, 27.75, 28.0, 28.25])
-times = pd.to_datetime(G[0]['hourly']['time']); U = np.zeros((len(times), 3, 4)); V = np.zeros_like(U)
-for g in G:
-    i, j = int(np.argmin(abs(glat - g['latitude']))), int(np.argmin(abs(glon - g['longitude'])))
-    ws, wd = np.array(g['hourly']['wind_speed_10m'], float), np.radians(np.array(g['hourly']['wind_direction_10m'], float))
-    U[:, i, j], V[:, i, j] = -ws * np.sin(wd), -ws * np.cos(wd)
-U, V = np.nan_to_num(U), np.nan_to_num(V)
-def wind(th, lat, lon):
-    fi = np.clip((lat - glat[0]) / .25, 0, 1.9999); fj = np.clip((lon - glon[0]) / .25, 0, 2.9999)
-    i, j = fi.astype(int), fj.astype(int); a, b = fi - i, fj - j
-    th = np.clip(th, 0, len(times) - 1.0001); k = th.astype(int); c = th - k
-    bil = lambda X, kk: (1 - a) * (1 - b) * X[kk, i, j] + (1 - a) * b * X[kk, i, j + 1] + a * (1 - b) * X[kk, i + 1, j] + a * b * X[kk, i + 1, j + 1]
-    return (1 - c) * bil(U, k) + c * bil(U, k + 1), (1 - c) * bil(V, k) + c * bil(V, k + 1)
-def back(lat, lon, th, hours=6, dt=5 / 60):
-    n = int(hours / dt); P = np.empty((len(lat), n + 1, 2)); P[:, 0, 0], P[:, 0, 1] = lat, lon; la, lo, t = lat.copy(), lon.copy(), th.copy()
-    for s in range(1, n + 1):
-        u1, v1 = wind(t, la, lo); lam, lom = la - v1 * 3.6 * dt / 2 / ky, lo - u1 * 3.6 * dt / 2 / kx
-        u2, v2 = wind(t - dt / 2, lam, lom); la, lo, t = la - v2 * 3.6 * dt / ky, lo - u2 * 3.6 * dt / kx, t - dt
-        P[:, s, 0], P[:, s, 1] = la, lo
-    return P
+from revizyon_yorunge import times, back   # yörünge araçları
 
 # ================= B. Koku tanımı ve koridor: karıştırıcı kontrolü ve plasebo =================
 GRP_KIM = ['Kimyasal', 'Plastik', 'Gaz', 'Yağ-Petrokimyasal-Akaryakıt benzeri', 'Asfalt-Lastik', 'Yakıt', 'Yağ', 'Oje-aseton benzeri koku', 'Yapıştırıcı kokusu', 'Boya', 'Klor']
@@ -121,6 +105,9 @@ B = {'n': len(bb), 'koridor_payi': round(float(b.kor.mean()), 3)}
 specs = {'ham': 'kim ~ kor', 'kontrollu': 'kim ~ kor + C(ay) + C(saat3) + epizot + C(yil)', 'kontrollu_kullanici_FE': 'kim ~ kor + C(ay) + C(saat3) + epizot + C(yil) + C(Username)'}
 for k, f in specs.items():
     r = smf.ols(f, bb).fit(**cl); B[f'kimyasal_{k}_yp'] = [round(float(r.params['kor'] * 100), 1), *[round(float(x * 100), 1) for x in r.conf_int().loc['kor']], float(f"{r.pvalues['kor']:.2g}")]
+bh_ = bb[~bb.olcekli]   # ölçeklenmiş koordinatlar dışarıda (duyarlılık)
+r = smf.ols(specs['kontrollu_kullanici_FE'], bh_).fit(cov_type='cluster', cov_kwds={'groups': pd.factorize(bh_.Username)[0]})
+B['kimyasal_kontrollu_kullanici_FE_olceksiz_yp'] = [round(float(r.params['kor'] * 100), 1), *[round(float(x * 100), 1) for x in r.conf_int().loc['kor']], float(f"{r.pvalues['kor']:.2g}"), len(bh_)]
 r = smf.ols(specs['kontrollu_kullanici_FE'].replace('kim ~', 'siddet ~'), bb).fit(**cl)
 B['siddet_kontrollu_kullanici_FE'] = [round(float(r.params['kor']), 3), *[round(float(x), 3) for x in r.conf_int().loc['kor']], float(f"{r.pvalues['kor']:.2g}")]
 # plasebo: aynı konum/saat, gün bloklu kaydırılmış meteoroloji ile koridor sınıflaması — hava kütlesi değil konum/zaman karıştırıcısıysa ilişki sürer
@@ -151,7 +138,7 @@ yrs = sorted(X.year.unique())
 LOYO = tahmin([X.year != y for y in yrs], [X.year == y for y in yrs])
 ILERI = tahmin([X.year < y for y in yrs if y >= 2022], [X.year == y for y in yrs if y >= 2022])
 hf = (X.index - pd.to_timedelta(X.index.dayofweek, 'D')).factorize()[0]
-C = {}
+CC = {}
 for ad_, P in [('yil_disarida', LOYO), ('ileriye_donuk_2022_2025', ILERI)]:
     ms = P['Takvim'].notna().values; y = X.E15i.values[ms]; pr = {k: v.values[ms] for k, v in P.items()}; hw = pd.factorize(hf[ms])[0]
     auc = {k: roc_auc_score(y, p) for k, p in pr.items()}
@@ -161,11 +148,11 @@ for ad_, P in [('yil_disarida', LOYO), ('ileriye_donuk_2022_2025', ILERI)]:
         if y[ii].min() == y[ii].max(): continue
         for k in pr: bs[k].append(roc_auc_score(y[ii], pr[k][ii]))
     bs = {k: np.array(v) for k, v in bs.items()}
-    C[ad_] = {'n_gun': int(ms.sum()), 'n_epizot': int(y.sum()),
+    CC[ad_] = {'n_gun': int(ms.sum()), 'n_epizot': int(y.sum()),
               'AUC': {k: [round(float(auc[k]), 3), *[round(float(x), 3) for x in np.percentile(bs[k], [2.5, 97.5])]] for k in pr},
               'fark_VC_eksi_takvim': [round(float(auc['Takvim + VC'] - auc['Takvim']), 3), *[round(float(x), 3) for x in np.percentile(bs['Takvim + VC'] - bs['Takvim'], [2.5, 97.5])]],
               'fark_meteo_eksi_takvim': [round(float(auc['Takvim + meteoroloji'] - auc['Takvim']), 3), *[round(float(x), 3) for x in np.percentile(bs['Takvim + meteoroloji'] - bs['Takvim'], [2.5, 97.5])]]}
-OUT['C_epizot_AUC'] = C; print('C', json.dumps(C, ensure_ascii=False))
+OUT['C_epizot_AUC'] = CC; print('C', json.dumps(CC, ensure_ascii=False))
 # yükselen kol: beşli dilimler (ek_analiz.py ile aynı model) — yorum için
 X['q5'] = pd.qcut(X.VC, 5, labels=False); r3 = smf.logit('E15i ~ C(month) + C(year) + C(q5)', X).fit(disp=0, method='bfgs', maxiter=1000)
 OUT['C_besli_OR'] = {f'Q{i + 2}': [round(float(np.exp(r3.params[f'C(q5)[T.{i + 1}]'])), 2), *[round(float(np.exp(x)), 2) for x in r3.conf_int().loc[f'C(q5)[T.{i + 1}]']],

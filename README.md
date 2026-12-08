@@ -1,6 +1,6 @@
 # KODER odour complaints – Çorlu (Tekirdağ, Türkiye)
 
-Code and data for the manuscript *Nocturnal stability and a regional industrial corridor and crowdsourced odour complaints: five years of citizen reports and trajectory-based source attribution in Çorlu, Türkiye* (Saygılı & Özkal, under review).
+Code and data for the manuscript *Crowdsourced odour complaints, nocturnal stability and an upwind industrial corridor: five years of citizen reports and trajectory-based source attribution in Çorlu, Türkiye* (Saygılı & Özkal, under review).
 
 ## Contents
 - `code/` – analysis scripts (Python 3.11; pandas, statsmodels, scikit-learn, NumPy, SciPy, Matplotlib). Comments are in Turkish.
@@ -14,4 +14,4 @@ GDAS1 files and HYSPLIT are available from NOAA ARL.
 ## Running
 Scripts expect `veri/User ID Masking Data.xlsx` (exact coordinates, not shared) next to them; to run with the shared file, read `data/complaints_masked_coarsened.csv` instead. Because trajectories start from coarsened coordinates, facility-level results differ slightly from the paper.
 
-Order: `analiz.py`, `osb.py`, `ek_analiz.py`, `duyarlilik.py`, `geri_yorunge.py`, `hysplit_calistir.py`, `dogrulama.py`, `revizyon.py`. English figures: `python fig_en.py <script>.py`.
+Order: `analiz.py`, `osb.py`, `ek_analiz.py`, `duyarlilik.py`, `geri_yorunge.py` (10m, 100m), `hysplit_calistir.py`, `dogrulama.py`, `revizyon.py`, `koridor_testi.py`. English figures: `python fig_en.py <script>.py`.
